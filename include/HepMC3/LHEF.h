@@ -1588,6 +1588,8 @@ struct PDFInfo : public TagBase {
     getattr("p2", p2);
     getattr("x1", x1);
     getattr("x2", x2);
+    getattr("xf1", xf1);
+    getattr("xf2", xf2);
   }
 
   /**
