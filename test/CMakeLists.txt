@@ -196,6 +196,7 @@ set( HepMC_tests
         testVertexAttributes
         testSherpa140Crash
         testRandomStates
+        testLHEPDF
          )
 
 set( HepMC_unix_tests
