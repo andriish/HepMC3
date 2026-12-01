@@ -6,7 +6,7 @@
 #include "HepMC3/GenVertex.h"
 #include "HepMC3/GenParticle.h"
 #include "HepMC3/GenEvent.h"
-#include "HepMC3/ReaderAscii.h"
+#include "HepMC3/ReaderAsciiHepMC2.h"
 #include "HepMC3/WriterAsciiHepMC2.h"
 #include <cassert>
 //
@@ -57,7 +57,7 @@ int main()
     auto event_get = event.get();
     outputA.write_event(*event_get);
     outputA.close();
-    ReaderAscii inputA("testRandomStates.hepmc");
+    ReaderAsciiHepMC2 inputA("testRandomStates.hepmc");
     if(inputA.failed()) return 3;
     GenEvent evt(Units::GEV,Units::MM);
     inputA.read_event(evt);
