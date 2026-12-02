@@ -49,7 +49,8 @@ std::shared_ptr<HepMC3::GenEvent> generate_event(const size_t  n,const  size_t  
 int main()
 {
     auto event =  generate_event(2,2);
-    std::vector<long> random_states_v {1000,999,500};
+    std::vector<long> random_states_v {1000, 999, 500};
+    if (std::numeric_limits<long>::max() > std::numeric_limits<int>::max()) random_states_v.push_back(static_cast<long>(std::numeric_limits<int>::max()) + 1);
     std::shared_ptr<VectorLongIntAttribute> random_states_a = std::make_shared<VectorLongIntAttribute>(random_states_v);
     event->add_attribute("random_states", random_states_a);
     WriterAsciiHepMC2 outputA("testRandomStates.hepmc");
@@ -64,7 +65,7 @@ int main()
     inputA.close();
     auto from_file_a = evt.attribute<VectorLongIntAttribute>("random_states");
     auto from_file_v = from_file_a->value();
-    if (random_states_v.size()!=from_file_v.size()) return 1;
-    for (size_t i=0; i<random_states_v.size(); ++i) if (from_file_v.at(i) != random_states_v.at(i)) return 1;
+    if (random_states_v.size() != from_file_v.size()) return 1;
+    for (size_t i = 0; i<random_states_v.size(); ++i) if (from_file_v.at(i) != random_states_v.at(i)) return 1;
     return 0;
 }
