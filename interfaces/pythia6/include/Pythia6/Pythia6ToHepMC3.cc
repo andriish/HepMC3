@@ -259,7 +259,11 @@ extern "C" {
         libHepMC3rootIO="libHepMC3rootIO.dylib";
 #endif
 #ifdef WIN32
+#ifdef __MINGW32__
+        libHepMC3rootIO="libHepMC3rootIO.dll";
+#else
         libHepMC3rootIO="HepMC3rootIO.dll";
+#endif
 #endif
         std::string filename(ffilename);
         int r_position=position;
