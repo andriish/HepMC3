@@ -57,7 +57,12 @@ if (USE_INSTALLED_HEPMC3)
     endif()
   endif()
   if (HEPMC3_PROTOBUFIO_LIB)
-      find_package(Protobuf 2.4 REQUIRED)
+      # No version in find_package: protobuf>=22 ships a config-version file that rejects
+      # any requested major version other than its own (e.g. vcpkg protobuf 36.x).
+      find_package(Protobuf REQUIRED)
+      if(Protobuf_VERSION AND Protobuf_VERSION VERSION_LESS 2.4)
+        message(FATAL_ERROR "HepMC3: Protobuf >= 2.4 is required, found ${Protobuf_VERSION}")
+      endif()
   endif()
   if (NOT HEPMC3_CXX_STANDARD)
     set(HEPMC3_CXX_STANDARD 11)

@@ -14,11 +14,15 @@ endif()
 macro(hepmc_set_test_environment testname path_prefix)
   if(WIN32)
     set(_hepmc_path_sep "\\;")
+    # ENVIRONMENT is a ;-separated list, so the ; separators inside PATH must be
+    # escaped too. Otherwise everything after the first entry of PATH is lost.
+    string(REPLACE ";" "\\;" _hepmc_env_old_path "$ENV{PATH}")
   else()
     set(_hepmc_path_sep ":")
+    set(_hepmc_env_old_path "$ENV{PATH}")
   endif()
 
-  set(_hepmc_env_path "PATH=${path_prefix}${_hepmc_path_sep}$ENV{PATH}")
+  set(_hepmc_env_path "PATH=${path_prefix}${_hepmc_path_sep}${_hepmc_env_old_path}")
 
   if(WIN32)
     set_tests_properties(${testname} PROPERTIES ENVIRONMENT "${_hepmc_env_path}")
@@ -84,7 +88,7 @@ macro( hepmc_root_test testname )
 
   set(srcdir ${CMAKE_CURRENT_SOURCE_DIR} )
   set(builddir ${CMAKE_CURRENT_BINARY_DIR} )
-  add_test( ${testname} ${testname} )
+  add_test(NAME ${testname} COMMAND ${testname} ${HEPMC3_ROOT_TEST_ARGS})
   hepmc_set_test_environment(${testname} "${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/")
   file(GLOB INPUT${testname}  "${CMAKE_CURRENT_SOURCE_DIR}/input${testname}*" )
   file(COPY ${INPUT${testname}} DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
@@ -122,6 +126,7 @@ add_test(
   NAME package-config-downstream-old-policy
   COMMAND ${CMAKE_COMMAND}
     -DHEPMC3_BINARY_DIR=${PROJECT_BINARY_DIR}
+    -DHEPMC3_CONFIG=$<CONFIG>
     -DHEPMC3_INSTALL_DATADIR=${CMAKE_INSTALL_DATADIR}
     -DHEPMC3_INSTALL_PREFIX=${CMAKE_INSTALL_PREFIX}
     -DHEPMC3_TEST_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/package-config-downstream
@@ -215,10 +220,7 @@ set( HepMC_search_tests
         testSearch2
         testSearch3
         )
-if (WIN32)
-  set( HepMC_protobuf_tests )
-else()
-  set( HepMC_protobuf_tests
+set( HepMC_protobuf_tests
         testIO20
         testIO21
         testIO22
@@ -230,7 +232,6 @@ else()
         testIO28
         testIO29
         )
-endif()
 
 set(srcdir ${CMAKE_CURRENT_SOURCE_DIR} )
 if ("Threads" IN_LIST HEPMC3_TEST_PACKAGES_LIST)
@@ -250,7 +251,7 @@ else()
 endif()
 
 set(compress_tests testIO9 testReaderFactory7)
-if(HEPMC3_ENABLE_PROTOBUFIO AND NOT WIN32)
+if(HEPMC3_ENABLE_PROTOBUFIO)
   list(APPEND compress_tests testReaderFactory4)
 endif()
 
@@ -325,34 +326,36 @@ if(Threads_FOUND AND NOT (${CMAKE_CXX_COMPILER_ID} MATCHES "PGI") AND NOT (${CMA
     endif()
 endif()
 if (WIN32)
+  # Copy the runtime DLL of a compression library next to the HepMC3 libraries used by the tests.
+  # <libs> may be a single path or an optimized/debug list (e.g. from vcpkg); the DLL is
+  # searched for in the directory of each library and in its ../bin.
+  function(hepmc_copy_test_dll cachevar libs)
+    set(_libs ${libs})
+    list(FILTER _libs EXCLUDE REGEX "^(optimized|debug|general)$")
+    set(_dirs "")
+    foreach(_lib ${_libs})
+      if(EXISTS "${_lib}")
+        get_filename_component(_dir "${_lib}" DIRECTORY)
+        list(APPEND _dirs "${_dir}" "${_dir}/../bin")
+      endif()
+    endforeach()
+    find_file(${cachevar} NAMES ${ARGN} PATHS ${_dirs})
+    if (${cachevar})
+      file(COPY ${${cachevar}} DESTINATION ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/)
+    endif()
+  endfunction()
   if ("zlib" IN_LIST HEPMC3_TEST_PACKAGES_LIST AND ZLIB_FOUND)
-     get_filename_component(z ${ZLIB_LIBRARIES} DIRECTORY)
-     find_file(zlibdll NAME zlib.dll PATHS ${z} ${z}/../bin/)
-     if (zlibdll)
-       file(COPY ${zlibdll} DESTINATION ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/)
-     endif()
-   endif()
-   if ("lzma" IN_LIST HEPMC3_TEST_PACKAGES_LIST AND LIBLZMA_FOUND)
-     get_filename_component(l ${LIBLZMA_LIBRARIES} DIRECTORY)
-     find_file(lzmadll NAME lzma.dll PATHS ${l} ${l}/../bin/)
-     if (lzmadll)
-       file(COPY ${lzmadll} DESTINATION ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/)
-     endif()
-   endif()
-   if ("bzip2" IN_LIST HEPMC3_TEST_PACKAGES_LIST AND BZIP2_FOUND)
-     get_filename_component(b ${BZIP2_LIBRARIES} DIRECTORY)
-     find_file(libbz2dll NAME libbz2.dll PATHS ${b} ${b}/../bin/)
-     if (libbz2dll)
-       file(COPY ${libbz2dll} DESTINATION ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/)
-     endif()
-   endif()
-   if ("zstd" IN_LIST HEPMC3_TEST_PACKAGES_LIST AND zstd_FOUND)
-     get_filename_component(b ${zstd_LIBRARY} DIRECTORY)
-     find_file(zstddll NAME libzstd.dll PATHS ${b} ${b}/../bin/)
-     if (zstddll)
-       file(COPY ${zstddll} DESTINATION ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/)
-     endif()
-   endif()
+    hepmc_copy_test_dll(zlibdll "${ZLIB_LIBRARIES}" zlib.dll zlib1.dll libz.dll)
+  endif()
+  if ("lzma" IN_LIST HEPMC3_TEST_PACKAGES_LIST AND LIBLZMA_FOUND)
+    hepmc_copy_test_dll(lzmadll "${LIBLZMA_LIBRARIES}" lzma.dll liblzma.dll)
+  endif()
+  if ("bzip2" IN_LIST HEPMC3_TEST_PACKAGES_LIST AND BZIP2_FOUND)
+    hepmc_copy_test_dll(libbz2dll "${BZIP2_LIBRARIES}" libbz2.dll bz2.dll)
+  endif()
+  if ("zstd" IN_LIST HEPMC3_TEST_PACKAGES_LIST AND zstd_FOUND)
+    hepmc_copy_test_dll(zstddll "${zstd_LIBRARY}" libzstd.dll zstd.dll)
+  endif()
 endif()
 
 foreach ( ctest ${compress_tests} )
@@ -382,8 +385,12 @@ if(HEPMC3_ENABLE_PROTOBUFIO AND "testReaderFactory4" IN_LIST compress_tests)
     target_link_libraries(testReaderFactory4 PRIVATE HepMC3::protobufIO)
 endif()
 
-#So far the test with ROOT have issues on WIN32
-if(HEPMC3_ENABLE_ROOTIO AND (NOT WIN32) )
+#On MSVC, tests using ROOT run only in build configurations matching the ROOT runtime
+if(HEPMC3_ENABLE_ROOTIO)
+  include(${PROJECT_SOURCE_DIR}/cmake/Modules/HepMC3RootTestConfigurations.cmake)
+  hepmc3_root_test_configurations(HEPMC3_ROOT_TEST_ARGS HEPMC3_ROOT_TESTS_ENABLED)
+endif()
+if(HEPMC3_ENABLE_ROOTIO AND HEPMC3_ROOT_TESTS_ENABLED)
   foreach ( test ${HepMC_root_tests} )
     hepmc_root_test( ${test} )
   endforeach()
@@ -501,4 +508,70 @@ endif()
 # HepMC3-config tests
 if(NOT WIN32)
   add_test(NAME testHepMC3config COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/testHepMC3config ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_BINDIR})
+endif()
+
+# On Windows the tests find the HepMC3 DLLs via PATH, in the outputs directory.
+# That directory is shared by all build configurations, so with a multi-config
+# generator the last configuration built would overwrite the DLLs, and e.g. a
+# Release test would load Debug DLLs (different C++ runtime -> crashes).
+# Test executables are already placed per configuration (test/<Config>/), and
+# Windows looks for DLLs in the directory of the executable before PATH, so
+# copy the HepMC3 DLLs each test links to next to it after it is built.
+if(WIN32)
+  # Appends to <outvar> the non-imported shared library targets that <target>
+  # links to, directly or through other HepMC3 shared libraries.
+  function(hepmc_collect_shared_deps target outvar)
+    set(_deps ${${outvar}})
+    get_target_property(_libs ${target} LINK_LIBRARIES)
+    if(_libs)
+      foreach(_lib ${_libs})
+        if(TARGET ${_lib})
+          get_target_property(_real ${_lib} ALIASED_TARGET)
+          if(NOT _real)
+            set(_real ${_lib})
+          endif()
+          get_target_property(_type ${_real} TYPE)
+          get_target_property(_imported ${_real} IMPORTED)
+          if(_type STREQUAL "SHARED_LIBRARY" AND NOT _imported AND NOT _real IN_LIST _deps)
+            list(APPEND _deps ${_real})
+            hepmc_collect_shared_deps(${_real} _deps)
+          endif()
+        endif()
+      endforeach()
+    endif()
+    set(${outvar} ${_deps} PARENT_SCOPE)
+  endfunction()
+
+  # Copy the DLLs once, from a single target. A POST_BUILD copy per test races
+  # under parallel builds (all tests share one output dir with Ninja), and
+  # Windows then fails the copy with "Permission denied".
+  get_property(_hepmc_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  set(_hepmc_test_exes "")
+  set(_dlls "")
+  foreach(_t ${_hepmc_test_targets})
+    get_target_property(_type ${_t} TYPE)
+    if(_type STREQUAL "EXECUTABLE")
+      list(APPEND _hepmc_test_exes ${_t})
+      hepmc_collect_shared_deps(${_t} _dlls)
+    endif()
+  endforeach()
+  if(_hepmc_test_exes AND _dlls)
+    set(_files "")
+    foreach(_d ${_dlls})
+      list(APPEND _files $<TARGET_FILE:${_d}>)
+      if(_d STREQUAL "HepMC3rootIO")
+        # ROOT looks for the dictionary next to the loaded library.
+        list(APPEND _files ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/libHepMC3rootIO_rdict.pcm)
+      endif()
+    endforeach()
+    list(GET _hepmc_test_exes 0 _first)
+    add_custom_target(hepmc3_test_copy_dlls ALL
+      COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${_first}>
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_files} $<TARGET_FILE_DIR:${_first}>
+      COMMENT "Copying HepMC3 DLLs next to the tests")
+    add_dependencies(hepmc3_test_copy_dlls ${_dlls})
+    foreach(_t ${_hepmc_test_exes})
+      add_dependencies(${_t} hepmc3_test_copy_dlls)
+    endforeach()
+  endif()
 endif()
