@@ -210,14 +210,16 @@ if(HEPMC3_ENABLE_PROTOBUFIO)
     message(FATAL_ERROR "Found libprotobuf, but cannot find proto compiler, protoc, which is required.")
   endif()
   add_definitions(-DHEPMC3_PROTOBUFIO)
-# Detect the C++ standard required by protobuf::libprotobuf, otherwise fall back to HEPMC3_CXX_STANDARD
+# Use HEPMC3_CXX_STANDARD, raised to the C++ standard protobuf::libprotobuf asks for.
+# Only raise it: CMake's FindProtobuf reports cxx_std_11 even for protobuf versions
+# that use abseil and need C++17, so a lower value must not replace HEPMC3_CXX_STANDARD.
   if(NOT DEFINED PROTOBUF_CXX_STANDARD)
     set(PROTOBUF_CXX_STANDARD ${HEPMC3_CXX_STANDARD})
     if(TARGET protobuf::libprotobuf)
       get_target_property(_protobuf_compile_features protobuf::libprotobuf INTERFACE_COMPILE_FEATURES)
       if(_protobuf_compile_features)
         foreach(_feature ${_protobuf_compile_features})
-          if("${_feature}" MATCHES "^cxx_std_([0-9]+)$")
+          if("${_feature}" MATCHES "^cxx_std_([0-9]+)$" AND CMAKE_MATCH_1 GREATER PROTOBUF_CXX_STANDARD)
             set(PROTOBUF_CXX_STANDARD ${CMAKE_MATCH_1})
           endif()
         endforeach()
