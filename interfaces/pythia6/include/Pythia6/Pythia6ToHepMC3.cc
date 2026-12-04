@@ -13,7 +13,7 @@
  */
 #ifndef PYTHIA6_PYTHIA6TOHEPMC3_CC
 #define PYTHIA6_PYTHIA6TOHEPMC3_CC
-#if (defined(WIN32) || defined(_WIN32) || defined(__WIN32)) && !defined(__CYGWIN__)
+#if (defined(WIN32) || defined(_WIN32) || defined(__WIN32)) && !defined(__CYGWIN__) && !defined(__MINGW32__)
 #define  hepmc3_delete_writer_ HEPMC3_DELETE_WRITER
 #define  hepmc3_convert_event_ HEPMC3_CONVERT_EVENT
 #define  hepmc3_clear_event_ HEPMC3_CLEAR_EVENT
@@ -259,7 +259,11 @@ extern "C" {
         libHepMC3rootIO="libHepMC3rootIO.dylib";
 #endif
 #ifdef WIN32
+#ifdef __MINGW32__
+        libHepMC3rootIO="libHepMC3rootIO.dll";
+#else
         libHepMC3rootIO="HepMC3rootIO.dll";
+#endif
 #endif
         std::string filename(ffilename);
         int r_position=position;

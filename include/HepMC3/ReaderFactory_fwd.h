@@ -28,8 +28,14 @@ const std::string libHepMC3rootIO = "libHepMC3rootIO.dylib";
 const std::string libHepMC3protobufIO = "libHepMC3protobufIO.dylib";
 #endif
 #if (defined(WIN32) || defined(_WIN32) || defined(__WIN32)) && !defined(__CYGWIN__)
+#if defined(__MINGW32__)
+/* MinGW builds keep CMake's default "lib" prefix for DLLs */
+const std::string libHepMC3protobufIO = "libHepMC3protobufIO.dll";
+const std::string libHepMC3rootIO = "libHepMC3rootIO.dll";
+#else
 const std::string libHepMC3protobufIO = "HepMC3protobufIO.dll";
 const std::string libHepMC3rootIO = "HepMC3rootIO.dll";
+#endif
 #endif
 /** Information about input.
 

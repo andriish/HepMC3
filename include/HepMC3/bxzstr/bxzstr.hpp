@@ -124,6 +124,24 @@ class istreambuf : public std::streambuf {
                     out_buff_free_start = in_buff_end;
                     in_buff_start = in_buff;
                     in_buff_end = in_buff;
+#ifdef _WIN32
+                    // Files are opened in binary mode (needed for compressed data), so emulate
+                    // text mode for plain text: turn CRLF into LF, as the readers expect.
+                    {
+                        char * w = out_buff;
+                        for (char * r = out_buff; r < out_buff_free_start; ++r) {
+                            if (*r == '\r') {
+                                if (r + 1 < out_buff_free_start) {
+                                    if (r[1] == '\n') continue;
+                                } else if (traits_type::eq_int_type(sbuf_p->sgetc(), traits_type::to_int_type('\n'))) {
+                                    continue; // CRLF split across two reads
+                                }
+                            }
+                            *w++ = *r;
+                        }
+                        out_buff_free_start = w;
+                    }
+#endif
                 } else {
                     // run inflate() on input
 		    if (! strm_p) init_stream(this->type, true, &strm_p);
@@ -320,7 +338,7 @@ class ifstream : public detail::strict_fstream_holder< strict_fstream::ifstream 
         new istreambuf(_fs.rdbuf()) : new istreambuf(_fs.rdbuf(), type)) {}
     explicit ifstream(const std::string& filename,
 		      std::ios_base::openmode mode = std::ios_base::in, Compression type = none)
-            : detail::strict_fstream_holder< strict_fstream::ifstream >(filename, mode),
+            : detail::strict_fstream_holder< strict_fstream::ifstream >(filename, mode | std::ios_base::binary),
             std::istream(type == none ? new istreambuf(_fs.rdbuf()) : new istreambuf(_fs.rdbuf(), type)),
 	    filename(filename),
 	    mode(mode),

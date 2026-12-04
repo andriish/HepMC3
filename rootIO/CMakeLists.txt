@@ -12,6 +12,12 @@ add_library(HepMC3rootIO SHARED ${PROJECT_SOURCE_DIR}/rootIO/src/WriterRoot.cc $
 set_property(TARGET HepMC3rootIO PROPERTY POSITION_INDEPENDENT_CODE 1)
 
 target_link_libraries(HepMC3rootIO ROOT::Tree ROOT::RIO ROOT::Core HepMC3::HepMC3)
+# The HEPMC3_DECLARE_READER/WRITER_* macros mark the factory functions __declspec(dllexport).
+# With MinGW, GNU ld then exports only those and drops its automatic export of all
+# symbols, so the classes would be missing from the import library. Ask for all of them.
+if(MINGW)
+  set_property(TARGET HepMC3rootIO APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--export-all-symbols")
+endif()
 set_target_properties(HepMC3rootIO PROPERTIES CXX_STANDARD ${ROOT_CXX_STANDARD} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_compile_features(HepMC3rootIO PUBLIC cxx_std_${ROOT_CXX_STANDARD})
 
@@ -21,7 +27,8 @@ target_include_directories(HepMC3rootIO PUBLIC
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
   ${ROOT_INCLUDE_DIRS})
 
-set_target_properties(HepMC3rootIO PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/$<0:>
+set_target_properties(HepMC3rootIO PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/$<0:>
+  LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/$<0:>
   EXPORT_NAME rootIO)
 if (MSVC)
   set_target_properties(HepMC3rootIO PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/outputs/${CMAKE_INSTALL_LIBDIR}/$<0:>)
