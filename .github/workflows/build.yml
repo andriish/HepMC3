@@ -4,7 +4,7 @@ on:
   push:
   pull_request:
   # Run by hand from the Actions tab ("Run workflow"), or with
-  #   gh workflow run build.yml --ref <branch> -f macos=true -f msvc=false -f mingw=false
+  #    gh workflow run build.yml --ref <branch> -f macos=true -f msvc=false -f mingw=false
   workflow_dispatch:
     inputs:
       macos:
