@@ -82,6 +82,10 @@ jobs:
     env:
       # Release-only community triplet: half the vcpkg build time, and matches build_type.
       VCPKG_TRIPLET: x64-windows-release
+      # Fixed vcpkg release, so the port versions (and the cache below) do not change
+      # whenever GitHub updates the vcpkg that comes with the runner image.
+      VCPKG_TAG: "2026.10.16"
+      VCPKG_PACKAGES: "zlib liblzma bzip2 zstd protobuf"
       VCPKG_BINARY_SOURCES: "clear;files,C:\\vcpkg-cache,readwrite"
     defaults:
       run:
@@ -92,22 +96,44 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "${{ matrix.python-version }}"
-      - name: Restore vcpkg binary cache
+      - name: Pin vcpkg
+        id: vcpkg
+        run: |
+          git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --quiet origin "refs/tags/${env:VCPKG_TAG}:refs/tags/${env:VCPKG_TAG}"
+          git -C "$env:VCPKG_INSTALLATION_ROOT" -c advice.detachedHead=false checkout --quiet "${env:VCPKG_TAG}"
+          & "$env:VCPKG_INSTALLATION_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+          # The packages are rebuilt when the compiler changes, i.e. with a new runner image.
+          "image=${env:ImageOS}-${env:ImageVersion}" | Out-File -Append $env:GITHUB_OUTPUT
+      - name: Cache vcpkg packages
         uses: actions/cache@v4
         with:
           path: C:\vcpkg-cache
-          key: vcpkg-${{ matrix.config.os }}-${{ env.VCPKG_TRIPLET }}-${{ github.run_id }}
-          restore-keys: vcpkg-${{ matrix.config.os }}-${{ env.VCPKG_TRIPLET }}-
+          # An exact hit restores everything and is not uploaded again. On a miss the
+          # closest older cache is restored and only the changed packages are rebuilt.
+          key: vcpkg-${{ steps.vcpkg.outputs.image }}-${{ env.VCPKG_TAG }}-${{ env.VCPKG_TRIPLET }}-${{ hashFiles('.github/workflows/build.yml') }}
+          restore-keys: |
+            vcpkg-${{ steps.vcpkg.outputs.image }}-${{ env.VCPKG_TAG }}-${{ env.VCPKG_TRIPLET }}-
+            vcpkg-${{ steps.vcpkg.outputs.image }}-
+            vcpkg-
       - name: Install protobuf and compression libraries with vcpkg
         run: |
           New-Item -ItemType Directory -Force C:\vcpkg-cache | Out-Null
           # protoc comes from the same vcpkg protobuf package, so the versions match.
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install zlib liblzma bzip2 zstd protobuf --triplet $env:VCPKG_TRIPLET --disable-metrics
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install $env:VCPKG_PACKAGES.Split(' ') --triplet $env:VCPKG_TRIPLET --disable-metrics
           "$env:VCPKG_INSTALLATION_ROOT\installed\$env:VCPKG_TRIPLET\bin" | Out-File -Append $env:GITHUB_PATH
-      - name: Install ROOT
+      - name: Cache ROOT
+        id: rootcache
+        uses: actions/cache@v4
+        with:
+          path: C:\root-dist
+          key: root-${{ matrix.config.root }}
+      - name: Download ROOT
+        if: steps.rootcache.outputs.cache-hit != 'true'
         run: |
           Invoke-WebRequest -Uri "https://root.cern/download/${{ matrix.config.root }}" -OutFile root.zip
           Expand-Archive -Path root.zip -DestinationPath C:\root-dist
+      - name: Set up ROOT
+        run: |
           $rootsys = (Get-ChildItem C:\root-dist -Recurse -Filter thisroot.bat | Select-Object -First 1).Directory.Parent.FullName
           "ROOTSYS=$rootsys" | Out-File -Append $env:GITHUB_ENV
           "$rootsys\bin"     | Out-File -Append $env:GITHUB_PATH
