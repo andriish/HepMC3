@@ -26,6 +26,12 @@ target_include_directories(HepMC3protobufIO PUBLIC
 
 target_link_libraries(HepMC3protobufIO HepMC3 protobuf::libprotobuf)
 target_compile_features(HepMC3protobufIO PUBLIC cxx_std_${PROTOBUF_CXX_STANDARD})
+# The HEPMC3_DECLARE_READER/WRITER_* macros mark the factory functions __declspec(dllexport).
+# With MinGW, GNU ld then exports only those and drops its automatic export of all
+# symbols, so the classes would be missing from the import library. Ask for all of them.
+if(MINGW)
+  set_property(TARGET HepMC3protobufIO APPEND_STRING PROPERTY LINK_FLAGS " -Wl,--export-all-symbols")
+endif()
 
 set_target_properties(HepMC3protobufIO
   PROPERTIES

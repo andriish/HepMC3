@@ -1,6 +1,9 @@
 #project(pyHepMC3 CXX)
 #Should be fixed
 cmake_minimum_required(VERSION 3.10...4.4)
+# Defines hepmc3_root_test_configurations(); included here, at file scope, because
+# CMAKE_CURRENT_LIST_DIR inside the bindings macro is that of the calling python/X directory.
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/Modules/HepMC3RootTestConfigurations.cmake)
 if(${CMAKE_VERSION} VERSION_LESS "3.14.00")
   SET_PROPERTY (GLOBAL PROPERTY CMAKE_ROLE "PROJECT")
 endif()
@@ -27,7 +30,14 @@ if (USE_INSTALLED_HEPMC3)
   if (HEPMC3_ROOTIO_LIB)
     list(APPEND CMAKE_PREFIX_PATH $ENV{ROOTSYS})
     list(APPEND CMAKE_PREFIX_PATH ${ROOT_DIR})
+    # ROOTConfig.cmake (MSVC) restores CMAKE_FIND_LIBRARY_PREFIXES unquoted, which drops the
+    # empty "" prefix of CMake >= 4.x (default: "" "lib"). Later find_library() calls then
+    # look only for lib<name>.lib and miss e.g. python39.lib. Save and restore them here.
+    set(_HEPMC3_SAVED_FIND_LIBRARY_PREFIXES "${CMAKE_FIND_LIBRARY_PREFIXES}")
+    set(_HEPMC3_SAVED_FIND_LIBRARY_SUFFIXES "${CMAKE_FIND_LIBRARY_SUFFIXES}")
     find_package(ROOT REQUIRED COMPONENTS Core RIO Tree)
+    set(CMAKE_FIND_LIBRARY_PREFIXES "${_HEPMC3_SAVED_FIND_LIBRARY_PREFIXES}")
+    set(CMAKE_FIND_LIBRARY_SUFFIXES "${_HEPMC3_SAVED_FIND_LIBRARY_SUFFIXES}")
     if(ROOT_FOUND)
       message(STATUS "HepMC3 python: ROOT_FOUND=${ROOT_FOUND}")
       message(STATUS "HepMC3 python: ROOT_USE_FILE=${ROOT_USE_FILE}")
@@ -69,7 +79,12 @@ if (USE_INSTALLED_HEPMC3)
     endif()
   endif()
   if (HEPMC3_PROTOBUFIO_LIB)
-    find_package(Protobuf 2.4 REQUIRED)
+    # No version in find_package: protobuf>=22 ships a config-version file that rejects
+    # any requested major version other than its own (e.g. vcpkg protobuf 36.x).
+    find_package(Protobuf REQUIRED)
+    if(Protobuf_VERSION AND Protobuf_VERSION VERSION_LESS 2.4)
+      message(FATAL_ERROR "HepMC3: Protobuf >= 2.4 is required, found ${Protobuf_VERSION}")
+    endif()
     add_definitions(-DHEPMC3_PROTOBUFIO)
   endif()
   if (NOT HEPMC3_CXX_STANDARD)
@@ -443,13 +458,18 @@ Tag: ${PYTHON_WHEEL_TAG}
   if (${CMAKE_CXX_COMPILER_ID} MATCHES "PGI")
     list(REMOVE_ITEM HepMC_python_tests  test_Print)
   endif()
+  set(HepMC_python_root_tests "")
   if(ROOT_FOUND)
-    list( APPEND HepMC_python_tests test_IO2 test_IO7)
+    hepmc3_root_test_configurations(HEPMC3_ROOT_TEST_ARGS HEPMC3_ROOT_TESTS_ENABLED)
+    if(HEPMC3_ROOT_TESTS_ENABLED)
+      set(HepMC_python_root_tests test_IO2 test_IO7)
+      list( APPEND HepMC_python_tests ${HepMC_python_root_tests})
+    endif()
   endif()
   if(HEPMC3_ENABLE_SEARCH)
     list( APPEND HepMC_python_tests test_Pythonization_Search)
   endif()
-  if(HEPMC3_ENABLE_PROTOBUFIO AND Protobuf_FOUND AND NOT WIN32)
+  if(HEPMC3_ENABLE_PROTOBUFIO AND Protobuf_FOUND)
     list( APPEND HepMC_python_tests test_Protobuf)
   endif()
   if(HEPMC3_ENABLE_TEST)
@@ -462,9 +482,14 @@ Tag: ${PYTHON_WHEEL_TAG}
       file(GLOB INPUT${ptest}  "${CMAKE_CURRENT_SOURCE_DIR}/../test/input${testname}*" )
       file(COPY ${INPUT${ptest}} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/test")
       configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../test/${ptest}.py" "${CMAKE_CURRENT_BINARY_DIR}/test/${ptest}.py" COPYONLY)
+      set(_ptest_cfg_args "")
+      if(ptest IN_LIST HepMC_python_root_tests)
+        set(_ptest_cfg_args ${HEPMC3_ROOT_TEST_ARGS})
+      endif()
       add_test(NAME ${IMPL}${Python_VERSION}_${ptest}
         COMMAND ${Python_EXECUTABLE} ${ptest}.py
         WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test"
+        ${_ptest_cfg_args}
       )
       if(HEPMC3_ENABLE_PROTOBUFIO AND Protobuf_FOUND AND NOT WIN32)
         get_filename_component(pcdir ${Protobuf_PROTOC_EXECUTABLE} DIRECTORY)

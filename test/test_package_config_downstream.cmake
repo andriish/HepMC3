@@ -4,18 +4,29 @@ set(_consumer_binary_dir "${HEPMC3_TEST_BINARY_DIR}/build")
 file(REMOVE_RECURSE "${HEPMC3_TEST_BINARY_DIR}")
 
 set(_install_root "${HEPMC3_TEST_BINARY_DIR}/stage")
-set(_install_prefix "${_install_root}${HEPMC3_INSTALL_PREFIX}")
+# With DESTDIR, CMake drops the drive letter of an absolute Windows prefix,
+# e.g. C:/INSTALL is staged as ${DESTDIR}/INSTALL.
+set(_staged_prefix "${HEPMC3_INSTALL_PREFIX}")
+if(_staged_prefix MATCHES "^[A-Za-z]:(/.*)$")
+  set(_staged_prefix "${CMAKE_MATCH_1}")
+endif()
+set(_install_prefix "${_install_root}${_staged_prefix}")
+# Install the configuration under test (needed for multi-config generators).
+set(_config_args "")
+if(HEPMC3_CONFIG)
+  set(_config_args --config "${HEPMC3_CONFIG}")
+endif()
 if(CMAKE_VERSION VERSION_LESS 3.15)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env "DESTDIR=${_install_root}"
-      "${CMAKE_COMMAND}" --build "${HEPMC3_BINARY_DIR}" --target install
+      "${CMAKE_COMMAND}" --build "${HEPMC3_BINARY_DIR}" --target install ${_config_args}
     RESULT_VARIABLE _install_result
     OUTPUT_VARIABLE _install_stdout
     ERROR_VARIABLE _install_stderr)
 else()
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env "DESTDIR=${_install_root}"
-      "${CMAKE_COMMAND}" --install "${HEPMC3_BINARY_DIR}" --prefix "${HEPMC3_INSTALL_PREFIX}"
+      "${CMAKE_COMMAND}" --install "${HEPMC3_BINARY_DIR}" --prefix "${HEPMC3_INSTALL_PREFIX}" ${_config_args}
     RESULT_VARIABLE _install_result
     OUTPUT_VARIABLE _install_stdout
     ERROR_VARIABLE _install_stderr)

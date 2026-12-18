@@ -119,7 +119,37 @@ set(HEPMC3_COMPONENTS "")
 if(HEPMC3_ENABLE_ROOTIO)
   list(APPEND CMAKE_PREFIX_PATH $ENV{ROOTSYS})
   list(APPEND CMAKE_PREFIX_PATH ${ROOT_DIR})
+  # ROOT binary releases provide a single configuration (e.g. only RelWithDebInfo on Windows).
+  # Toolchains such as vcpkg set CMAKE_MAP_IMPORTED_CONFIG_<CONFIG> (e.g. MinSizeRel ->
+  # "MinSizeRel;Release;None;"), which disables the fallback to any available configuration
+  # and makes generation fail for ROOT targets. It is copied onto imported targets when
+  # they are created, so this must run before find_package(ROOT). Add the other
+  # release-runtime configurations as fallbacks, before the trailing empty entry
+  # (which ends the search).
+  foreach(_hepmc3_cfg MINSIZEREL RELWITHDEBINFO RELEASE)
+    if(DEFINED CMAKE_MAP_IMPORTED_CONFIG_${_hepmc3_cfg})
+      set(_hepmc3_map "${CMAKE_MAP_IMPORTED_CONFIG_${_hepmc3_cfg}}")
+      set(_hepmc3_tail "")
+      if(_hepmc3_map MATCHES ";$")
+        set(_hepmc3_tail ";")
+        string(REGEX REPLACE ";+$" "" _hepmc3_map "${_hepmc3_map}")
+      endif()
+      foreach(_hepmc3_fallback Release RelWithDebInfo MinSizeRel)
+        if(NOT "${_hepmc3_map}" MATCHES "(^|;)${_hepmc3_fallback}(;|$)")
+          string(APPEND _hepmc3_map ";${_hepmc3_fallback}")
+        endif()
+      endforeach()
+      set(CMAKE_MAP_IMPORTED_CONFIG_${_hepmc3_cfg} "${_hepmc3_map}${_hepmc3_tail}")
+    endif()
+  endforeach()
+  # ROOTConfig.cmake (MSVC) restores CMAKE_FIND_LIBRARY_PREFIXES unquoted, which drops the
+  # empty "" prefix of CMake >= 4.x (default: "" "lib"). Later find_library() calls then
+  # look only for lib<name>.lib and miss e.g. python39.lib. Save and restore them here.
+  set(_HEPMC3_SAVED_FIND_LIBRARY_PREFIXES "${CMAKE_FIND_LIBRARY_PREFIXES}")
+  set(_HEPMC3_SAVED_FIND_LIBRARY_SUFFIXES "${CMAKE_FIND_LIBRARY_SUFFIXES}")
   find_package(ROOT REQUIRED COMPONENTS Core RIO Tree)
+  set(CMAKE_FIND_LIBRARY_PREFIXES "${_HEPMC3_SAVED_FIND_LIBRARY_PREFIXES}")
+  set(CMAKE_FIND_LIBRARY_SUFFIXES "${_HEPMC3_SAVED_FIND_LIBRARY_SUFFIXES}")
   if(ROOT_FOUND)
     message(STATUS "HepMC3: ROOT_FOUND=${ROOT_FOUND}")
     message(STATUS "HepMC3: ROOT_USE_FILE=${ROOT_USE_FILE}")
@@ -169,20 +199,27 @@ if(HEPMC3_ENABLE_ROOTIO)
 endif()
 
 if(HEPMC3_ENABLE_PROTOBUFIO)
-  find_package(Protobuf 2.4 REQUIRED)
+  # No version in find_package: protobuf>=22 ships a config-version file that rejects
+  # any requested major version other than its own (e.g. vcpkg protobuf 36.x).
+  find_package(Protobuf REQUIRED)
+  if(Protobuf_VERSION AND Protobuf_VERSION VERSION_LESS 2.4)
+    message(FATAL_ERROR "HepMC3: Protobuf >= 2.4 is required, found ${Protobuf_VERSION}")
+  endif()
 
   if(Protobuf_PROTOC_EXECUTABLE STREQUAL "Protobuf_PROTOC_EXECUTABLE-NOTFOUND" OR NOT EXISTS ${Protobuf_PROTOC_EXECUTABLE})
     message(FATAL_ERROR "Found libprotobuf, but cannot find proto compiler, protoc, which is required.")
   endif()
   add_definitions(-DHEPMC3_PROTOBUFIO)
-# Detect the C++ standard required by protobuf::libprotobuf, otherwise fall back to HEPMC3_CXX_STANDARD
+# Use HEPMC3_CXX_STANDARD, raised to the C++ standard protobuf::libprotobuf asks for.
+# Only raise it: CMake's FindProtobuf reports cxx_std_11 even for protobuf versions
+# that use abseil and need C++17, so a lower value must not replace HEPMC3_CXX_STANDARD.
   if(NOT DEFINED PROTOBUF_CXX_STANDARD)
     set(PROTOBUF_CXX_STANDARD ${HEPMC3_CXX_STANDARD})
     if(TARGET protobuf::libprotobuf)
       get_target_property(_protobuf_compile_features protobuf::libprotobuf INTERFACE_COMPILE_FEATURES)
       if(_protobuf_compile_features)
         foreach(_feature ${_protobuf_compile_features})
-          if("${_feature}" MATCHES "^cxx_std_([0-9]+)$")
+          if("${_feature}" MATCHES "^cxx_std_([0-9]+)$" AND CMAKE_MATCH_1 GREATER PROTOBUF_CXX_STANDARD)
             set(PROTOBUF_CXX_STANDARD ${CMAKE_MATCH_1})
           endif()
         endforeach()
@@ -194,7 +231,7 @@ if(HEPMC3_ENABLE_PROTOBUFIO)
 endif()
 #Compiler-specifc flags
 set(${CMAKE_CXX_COMPILER_ID}_CXX_FLAGS_TO_CHECK "")
-set(MSVC_CXX_FLAGS_TO_CHECK "/bigobj;/D_CRT_SECURE_NO_WARNINGS;/wd4267;/wd4244;/wd4477;/wd4251;/wd4065;/wd4101")
+set(MSVC_CXX_FLAGS_TO_CHECK "/bigobj;/Zc:__cplusplus;/D_CRT_SECURE_NO_WARNINGS;/wd4267;/wd4244;/wd4477;/wd4251;/wd4065;/wd4101")
 set(PGI_CXX_FLAGS_TO_CHECK "-Wc,--pending_instantiations=0;-noswitcherror;--diag_suppress=code_is_unreachable;--diag_suppress=offset_in_non_POD_nonstandard;--diag_suppress=set_but_not_used")
 set(NVHPC_CXX_FLAGS_TO_CHECK "-Wc,--pending_instantiations=0;-noswitcherror;--diag_suppress=code_is_unreachable;--diag_suppress=offset_in_non_POD_nonstandard;--diag_suppress=set_but_not_used")
 set(Intel_CXX_FLAGS_TO_CHECK "-diag-disable=2196")
