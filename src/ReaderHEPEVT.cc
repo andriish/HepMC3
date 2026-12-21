@@ -97,8 +97,8 @@ bool ReaderHEPEVT::read_hepevt_event_header()
             }
         }
     }
-    if (m_i < 0 || m_p < 0 || m_p > m_hepevt_interface.max_number_entries()) {
-	   HEPMC3_ERROR_LEVEL(100, "ReaderHEPEVT: HEPMC3_ERROR reading event line, negative event number/number of particles or too many particles " << m_i << " " << m_p)
+    if (m_p < 0 || m_p > m_hepevt_interface.max_number_entries()) {
+	   HEPMC3_ERROR_LEVEL(100, "ReaderHEPEVT: HEPMC3_ERROR reading event line, negative number of particles or too many particles " << m_i << " " << m_p)
 	   return false;
     }
     m_hepevt_interface.set_event_number(m_i);
