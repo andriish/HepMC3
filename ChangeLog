@@ -1,4 +1,6 @@
 --------------------------  HepMC3.3.2 --------------------------
+2026-12-30 Andrii Verbytskyi
+  *  Fix stack overflow in GenVertex::position() for events with loops or with long chains of vertices without position
 2026-12-03 Andrii Verbytskyi
   *  Fix  logic in  std::vector<HepMC3::ConstGenVertexPtr>   grandparents(const HepMC3::ConstGenVertexPtr& O)
 2026-12-02 Andrii Verbytskyi

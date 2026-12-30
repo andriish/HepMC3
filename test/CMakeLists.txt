@@ -195,6 +195,11 @@ set( HepMC_tests
         testHEPEVTWrapper1
         testOrder
         testVertexAttributes
+        testVertexPositionChain
+        testVertexPositionLongChain
+        testVertexPositionUnsetChain
+        testVertexPositionSelfLoop
+        testVertexPositionLoop
         testSherpa140Crash
         testRandomStates
         testLHEPDF

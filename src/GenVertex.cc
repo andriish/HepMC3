@@ -9,6 +9,7 @@
  *
  */
 #include <algorithm> // std::remove
+#include <vector>
 
 #include "HepMC3/Attribute.h"
 #include "HepMC3/GenEvent.h"
@@ -91,20 +92,32 @@ const FourVector& GenVertex::position() const {
     if ( has_set_position() ) return m_data.position;
 
     // No position information - look at event and/or search ancestors
-    if ( parent_event() )
-    {
-        std::shared_ptr<IntAttribute> cycles = parent_event()->attribute<IntAttribute>("cycles");
-        //This could be a recussive call.  Try to prevent it.
-        if (!cycles || cycles->value() == 0)
-        {
-            for (const auto& p: m_particles_in) {
-                ConstGenVertexPtr v = p->production_vertex();
-                if (v) return v->position();
-            }
+    if ( !parent_event() ) return FourVector::ZERO_VECTOR();
+
+    const std::shared_ptr<IntAttribute> cycles = parent_event()->attribute<IntAttribute>("cycles");
+    if ( cycles && cycles->value() != 0 ) return parent_event()->event_pos();
+
+    // The search is not recursive, as the chain of the ancestors can be very long
+    std::vector<bool> visited(parent_event()->vertices().size() + 1);
+    ConstGenVertexPtr current = shared_from_this();
+    while ( current ) {
+        if ( current->has_set_position() ) return current->m_data.position;
+        // The ids can be used only for the vertices of the same event
+        if ( current->parent_event() != parent_event() ) break;
+        const std::size_t index = -current->id();
+        if ( visited[index] ) {
+            HEPMC3_WARNING_LEVEL(300,"GenVertex::position: the vertex " << id() << " has no position and its ancestors form a loop. The position of the event is used.")
+            break;
         }
-        return parent_event()->event_pos();
+        visited[index] = true;
+        ConstGenVertexPtr ancestor;
+        for (const auto& p: current->particles_in()) {
+            ancestor = p->production_vertex();
+            if ( ancestor ) break;
+        }
+        current = ancestor;
     }
-    return FourVector::ZERO_VECTOR();
+    return parent_event()->event_pos();
 }
 
 void GenVertex::set_position(const FourVector& new_pos) {
