@@ -1,4 +1,6 @@
 --------------------------  HepMC3.3.2 --------------------------
+2026-12-30 Andrii Verbytskyi
+  *  Add an example of conversion of LHEF events from HDF5 to ASCII and back, examples/LHEFHDF5Example, in C++ and in Python with pylhe
 2026-09-04 Andrii Verbytskyi
    * Implement compressed I/O for LHEF and create base I/O classes for LHEF.
 2026-12-03 Andrii Verbytskyi
